@@ -1,0 +1,21 @@
+# Fundo, superfície, texto, texto secundário, destaque, informação, Git, aviso e erro.
+mata-noturna:
+  name: Mata Noturna
+  light: false
+  colors: ["#0D1117", "#161B22", "#E6EDF3", "#8B949E", "#4ADE96", "#56D4DD", "#C4A7E7", "#FBBF24", "#F87171"]
+nebulosa:
+  name: Nebulosa
+  light: false
+  colors: ["#151327", "#251F3D", "#F2EEFF", "#B0A8CA", "#C4A1FF", "#70D6FF", "#FF9CCB", "#FFD580", "#FF898D"]
+cafe:
+  name: Café
+  light: false
+  colors: ["#211916", "#352520", "#FFF1DB", "#CBB3A4", "#FFBD89", "#9FD6C0", "#E5AAAE", "#F2D47B", "#FF8873"]
+minimalista-escuro:
+  name: Minimalista Escuro
+  light: false
+  colors: ["#101112", "#1B1D1F", "#F0F1F2", "#A8ABAF", "#B7D8CB", "#C4CED6", "#CDCBD2", "#E7CE9F", "#F8A4A4"]
+minimalista-claro:
+  name: Minimalista Claro
+  light: true
+  colors: ["#FAFAF8", "#EBECE9", "#202322", "#565C59", "#20594B", "#345568", "#514A62", "#795315", "#9C3434"]

@@ -1,0 +1,19 @@
+version: 1
+base:
+  modules:
+    git: {enabled: true}
+    shell: {enabled: true}
+    node: {enabled: true}
+    neovim: {enabled: true, requires: [git, node]}
+    herdr: {enabled: true}
+    codex: {enabled: true, requires: [node]}
+scenarios:
+  ubuntu:
+    modules:
+      node: {requires: [git, shell]}
+  wsl:
+    modules:
+      node: {requires: [git, shell]}
+  windows: {}
+profiles:
+  default: {}
