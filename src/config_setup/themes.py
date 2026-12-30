@@ -32,7 +32,8 @@ def catalog():
 
 def palette(name, *, opacity=None, size=15, font=None, acrylic=None, ligatures=True):
     if name not in catalog():
-        raise ValueError("Tema desconhecido. Consulte tl theme list.")
+        from .ui import suggest
+        raise ValueError("Tema desconhecido. Consulte tl theme list." + suggest(name, catalog()))
     minimal = name.startswith("minimalista-")
     if opacity is None:
         opacity = 100 if minimal else 78

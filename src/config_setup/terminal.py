@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
 
-from . import adapters, appearance, dashboard, files, prompt_setup, themes
+from . import adapters, appearance, files, prompt_setup, themes, ui
 
 BASH = b'''if [[ $- == *i* && -t 0 && -t 1 && -z ${TOTHLESS_STARTED:-} && -z ${CI:-} ]]; then
     export TOTHLESS_STARTED=1
@@ -23,7 +23,7 @@ POWERSHELL = br'''if ($Host.Name -eq 'ConsoleHost' -and !$env:TOTHLESS_STARTED -
     } catch {}
 }'''
 MODES = {
-    "startup": {"animated": "Animado", "static": "Estático", "off": "Desligado"},
+    "startup": {"animated": "Animado", "compact": "Compacto", "static": "Estático", "off": "Desligado"},
     "prompt": {"on": "Ativar Starship", "restore": "Restaurar prompt"},
 }
 
@@ -88,13 +88,12 @@ def run(args, screen, target):
         print(appearance._sample(themes.active(Path.home()) or themes.palette("mata-noturna"), screen))
         screen.note("Starship usa diretório, Git, linguagem e estado do comando.")
     if not options:
-        for i, (mode, label) in enumerate(choices.items(), 1):
-            screen.field(str(i), f"{label}   tl {kind} {mode}")
         if not tty:
+            for i, (mode, label) in enumerate(choices.items(), 1):
+                screen.field(str(i), f"{label}   tl {kind} {mode}")
             return 0
-        print("Escolha um número ou Esc para voltar.", flush=True)
-        key = dashboard.read_key()
-        if key not in ("1", "2", "3") or int(key) > len(choices):
+        key = ui.choose("Escolha", list(choices.values()))
+        if key not in ("1", "2", "3", "4") or int(key) > len(choices):
             return 0
         options = [list(choices)[int(key) - 1]]
     if options[0] not in choices or options[1:] not in ([], ["--yes"], ["--preview"]):
@@ -104,8 +103,7 @@ def run(args, screen, target):
     migrate = False
     if kind == "prompt" and options == ["on"] and tty:
         if prompt_setup.check(home, windows):
-            print("Oh My Posh detectado.  1 Manter   2 Migrar para Starship   Esc Voltar", flush=True)
-            if dashboard.read_key() != "2":
+            if ui.choose("Oh My Posh", ["Manter", "Migrar para Starship"]) != "2":
                 return 0
             migrate = True
         if not shutil.which("starship") and (windows or not os.access(home / ".local/bin/starship", os.X_OK)):

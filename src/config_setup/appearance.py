@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from uuid import uuid4
 
-from . import dashboard, theme_bridge, themes
+from . import dashboard, theme_bridge, themes, ui
 from .system import detect
 
 
@@ -14,18 +14,29 @@ def _sample(theme, screen):
         return "  " + " ".join(theme[k] for k in ("background", "accent", "info", "git"))
 
     def color(key, plane):
-        return f"\033[{plane};2;" + ";".join(map(str, bytes.fromhex(theme[key][1:]))) + "m"
+        return f"\033[{plane};2;" + ui.rgb(theme[key]) + "m"
 
     bg = color("background", 48)
-    prompt = "".join(color(k, 38) + s for k, s in (
-        ("info", "  ~/dev"), ("git", "  main"), ("accent", "  > "), ("text", "git status  ")
-    ))
+    w = min(46, max(28, screen.width - 4))
+    prompt_plain = "  ~/dev  main  › git status"
+    prompt = "".join(
+        color(k, 38) + s
+        for k, s in (
+            ("info", "  ~/dev"),
+            ("git", "  main"),
+            ("accent", "  › "),
+            ("text", "git status"),
+        )
+    ) + " " * max(0, w - len(prompt_plain))
     if screen.width < 38:
-        return f"  {bg}{color('accent', 38)}  > {color('text', 38)}git status  \033[0m"
+        return f"  {bg}{color('accent', 38)}  › {color('text', 38)}git status  \033[0m"
     rows = [prompt]
-    for key, text in (("muted", "On branch main"), ("accent", "+   src/app.py"),
-                      ("error", "-   src/old.py")):
-        rows.append(color(key, 38) + f"  {text:<27}")
+    for key, text in (
+        ("muted", "  On branch main"),
+        ("accent", "  +  src/app.py"),
+        ("error", "  -  src/old.py"),
+    ):
+        rows.append(color(key, 38) + f"{text:<{w}}")
     return "\n".join(f"  {bg}{row}\033[0m" for row in rows)
 
 
@@ -44,6 +55,23 @@ def describe(theme, screen):
     print(_sample(theme, screen))
 
 
+def adjust(theme, row, fonts, delta):
+    keys = list(themes.catalog())
+    if row == 0:
+        name = keys[(keys.index(theme["id"]) + delta) % len(keys)]
+        theme = themes.palette(name, font=theme["font"], size=theme["size"])
+    elif row == 1:
+        theme["font"] = fonts[(fonts.index(theme["font"]) + delta) % len(fonts)]
+    elif row == 2:
+        theme["size"] = max(8, min(36, theme["size"] + delta))
+    elif row == 3:
+        theme["opacity"] = max(20, min(100, theme["opacity"] + 2 * delta))
+    else:
+        option = "ligatures" if row == 5 else "acrylic"
+        theme[option] = not theme[option]
+    return theme
+
+
 def pick(screen, current, fonts, *, panel=False):
     keys = list(themes.catalog())
     fonts = [None, *fonts]
@@ -51,25 +79,62 @@ def pick(screen, current, fonts, *, panel=False):
     if theme["font"] not in fonts:
         theme["font"] = None
     row = 0
+    size = None
     try:
         if screen.styled:
             print(("" if panel else "\033[?1049h") + "\033[?25l", end="")
         while True:
-            width = shutil.get_terminal_size().columns
+            current_size = shutil.get_terminal_size()
+            width = current_size.columns
             if screen.styled:
-                print("\033[H\033[2J", end="")
-            print(screen.paint("  TOTHLESS    /    Aparência") + "\n")
-            if width >= 70 and shutil.get_terminal_size().lines >= 25 and screen.styled:
+                print("\033[H" + ("\033[2J" if current_size != size else ""), end="")
+            size = current_size
+            card_w = max(32, min(72, width - 4))
+            print(
+                "  "
+                + screen.ink("◆ ", "accent", bold=True)
+                + screen.ink("Tothless", "text", bold=True)
+                + screen.ink("  ·  ", "border")
+                + screen.ink("Aparência", "muted")
+                + "\n"
+            )
+            if width >= 66 and current_size.lines >= 24 and screen.styled:
+                pal_rows = []
                 for name, choice in themes.catalog().items():
-                    chips = "".join(screen.paint("██ ", "38;2;" + ";".join(
-                        map(str, bytes.fromhex(choice[k][1:])))) for k in themes.COLORS[2:])
-                    print("  " + ("> " if theme["id"] == name else "  ") + f"{choice['name']:<22}{chips}")
+                    dots = " ".join(
+                        screen.paint("●", "38;2;" + ui.rgb(choice[k]))
+                        for k in ("accent", "info", "git", "warning")
+                    )
+                    selected = theme["id"] == name
+                    marker = screen.ink("▸ ", "accent", "select" if selected else None, True) if selected else "  "
+                    label = screen.ink(ui.fit(choice["name"], card_w - 15), "text", "select" if selected else None, selected)
+                    pal_rows.append(marker + label + " " + dots)
+                for line in screen.card("Paleta", pal_rows, card_w, row == 0):
+                    print("  " + line + "\033[K")
                 print()
+            field_rows = []
             for i, (label, value) in enumerate(_choices(theme)):
-                line = f"  {'>' if row == i else ' '} {label:<12} {value}"
-                print(screen.paint(line) if row == i else line)
+                if i == 3:
+                    blocks = theme["opacity"] // 10
+                    value = "━" * blocks + "─" * (10 - blocks) + " " + value
+                elif i > 3:
+                    value = ("● Ativo" if value == "Sim" else "○ Inativo")
+                line = f"{'▸ ' if row == i else '  '}{label:<12} {value}"
+                if screen.styled and row == i:
+                    line = screen.ink(ui.fit(line, card_w - 4), "text", "select", True)
+                field_rows.append(line)
+            if screen.styled:
+                for line in screen.card("Ajustes", field_rows, card_w, row != 0):
+                    print("  " + line + "\033[K")
+            else:
+                for line in field_rows:
+                    print("  " + line)
             print("\n" + _sample(theme, screen))
-            print("\n  ↑↓ Campo   ←→ Ajustar\n  Enter Revisar   Esc Voltar", flush=True)
+            footer = screen.keys_bar(
+                [("↑↓", "Campo"), ("←→", "Ajustar"), ("Enter", "Revisar"), ("Esc", "Voltar")],
+                card_w,
+            )
+            print("\n  " + footer, flush=True)
             key = dashboard.read_key()
             if key in ("q", "esc"):
                 return None
@@ -80,25 +145,14 @@ def pick(screen, current, fonts, *, panel=False):
             if key not in ("left", "right"):
                 continue
             delta = 1 if key == "right" else -1
-            if row == 0:
-                name = keys[(keys.index(theme["id"]) + delta) % len(keys)]
-                theme = themes.palette(name, font=theme["font"], size=theme["size"])
-            elif row == 1:
-                theme["font"] = fonts[(fonts.index(theme["font"]) + delta) % len(fonts)]
-            elif row == 2:
-                theme["size"] = max(8, min(36, theme["size"] + delta))
-            elif row == 3:
-                theme["opacity"] = max(20, min(100, theme["opacity"] + 2 * delta))
-            else:
-                option = "ligatures" if row == 5 else "acrylic"
-                theme[option] = not theme[option]
+            theme = adjust(theme, row, fonts, delta)
     finally:
         if screen.styled:
             print("\033[0m\033[?25h" + ("" if panel else "\033[?1049l"), end="", flush=True)
 
 
 def _confirm(message):
-    return input(f"  {message} [s/N] ").strip().casefold() in {"s", "sim"}
+    return ui.confirm(message)
 
 
 def _review(data, label, screen):
@@ -156,7 +210,7 @@ def run(args, screen, *, panel=False):
         if opts.action:
             theme = themes.palette(opts.name, font=next(iter(fonts), None))
         else:
-            theme = pick(screen, current, fonts, panel=panel)
+            theme = (ui.panel.get().theme if ui.panel.get() else pick(screen, current, fonts, panel=panel))
             if not theme:
                 return 0
         describe(theme, screen)

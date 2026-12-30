@@ -13,7 +13,8 @@ from datetime import date
 from pathlib import Path
 from urllib.request import urlopen
 
-from . import files, update_worker as worker
+from . import files, ui
+from . import update_worker as worker
 from .system import detect, wsl_command
 
 REPO = "gilgulart/config-setup"
@@ -191,7 +192,7 @@ def select(opts, windows, tty):
     if not both and not opts.distro:
         if opts.check or not tty:
             return [None]
-        answer = input("1 Windows   2 WSL   3 Ambos   Enter cancelar > ").strip()
+        answer = ui.choose("Destino", ["Windows", "WSL", "Ambos"])
         if answer == "1":
             return [None]
         if answer not in ("2", "3"):
@@ -199,7 +200,7 @@ def select(opts, windows, tty):
         both = answer == "3"
     distro = opts.distro
     if not distro and tty:
-        distro = input("Distribuição Ubuntu (consulte wsl.exe --list --quiet) > ").strip()
+        distro = ui.panel.get().question("Distribuição Ubuntu", field=True) if ui.panel.get() else input("Distribuição Ubuntu (consulte wsl.exe --list --quiet) > ").strip()
     worker.require(bool(distro), "Informe --distro NOME.")
     return [None, distro] if both else [distro]
 
@@ -256,7 +257,7 @@ def run(args, screen, *, bootstrap=False):
             worker.require(not opts.check and tty, "Salve a origem em uma sessão interativa.")
             if folder and not folder.is_dir():
                 raise ValueError("Pasta de pacotes ausente.")
-            if input(f"Confiar em {folder or 'sem pasta local'} e {repo}? [s/N] ").lower() != "s":
+            if not ui.confirm(f"Confiar em {folder or 'sem pasta local'} e {repo}?"):
                 return 0
             save(CONFIG, dict(dist=str(folder) if folder else None, repo=repo))
         choice, warning = discover(folder, None if opts.offline else repo)
@@ -291,13 +292,12 @@ def run(args, screen, *, bootstrap=False):
     if len(targets) > 1 and any(version(s["current"]) > version(value) for s in statuses.values()) and not opts.rollback:
         raise ValueError("Um destino já usa uma versão superior. Revise separadamente.")
     worker.require(tty, "Confirme em um terminal interativo.")
-    if input("Aplicar as mudanças acima? [s/N] ").strip().lower() != "s":
+    if not ui.confirm("Aplicar as mudanças acima?"):
         return 0
-    if screen.styled and os.getenv("TOTHLESS_MOTION") != "off":
-        from . import playtime, welcome
-        with welcome.interruptible() as wait:
-            playtime.play(wait)
-    apply(changes, value, data)
+    if ui.panel.get():
+        apply(changes, value, data, progress=ui.panel.get().progress)
+    else:
+        apply(changes, value, data)
     return 0
 
 

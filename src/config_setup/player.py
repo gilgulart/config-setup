@@ -75,7 +75,7 @@ def _layout(art: str, caption: tuple[str, ...], columns: int) -> str:
 
 
 def play(scene: str, *, no_color: bool = False, caption: tuple[str, ...] = (),
-         static=False, wait=None) -> bool:
+         static=False, wait=None, pair=False) -> bool:
     """Mantém o último quadro na tela e preserva a saída de automações."""
     if no_color or "NO_COLOR" in os.environ or not sys.stdout.isatty():
         return False
@@ -92,6 +92,71 @@ def play(scene: str, *, no_color: bool = False, caption: tuple[str, ...] = (),
     with ExitStack() as stack:
         if not _enable_vt(stack):
             return False
+        if pair:
+            from . import cat_art, duo, playtime, stage, ui, welcome
+
+            screen = ui.Screen(True)
+            theme = screen.theme
+            if scene != "demo":
+                # Sem excesso de animação em comandos diretos: retrato estático limpo.
+                pose = {
+                    "peek": "companions",
+                    "success": "groom",
+                    "surprise": "limit",
+                    "sleep": "sleep",
+                }.get(scene, "companions")
+                art = cat_art.render_portrait(theme, pose, cols=34, bg=None)
+                print()
+                if caption and columns >= 38 + max(map(len, caption)):
+                    labels = [
+                        screen.ink(caption[0], "accent", bold=True),
+                        *(
+                            screen.ink(part, "text" if i == 1 else "muted", bold=i == 1)
+                            for i, text in enumerate(caption[1:], 1)
+                            for part in textwrap.wrap(text, max(12, columns - 40))
+                        ),
+                    ]
+                    start = max(0, (len(art) - len(labels)) // 2)
+                    for idx, row in enumerate(art):
+                        extra = "    " + labels[idx - start] if start <= idx < start + len(labels) else ""
+                        print("  " + row + extra)
+                else:
+                    for row in art:
+                        print("  " + row)
+                    if caption:
+                        print("  " + screen.ink(" · ".join(caption), "muted"))
+                print(flush=True)
+                return True
+
+            scenes = duo.SCENES
+            still = static or os.getenv("TOTHLESS_MOTION") == "off" or not sys.stdin.isatty()
+            if not still and wait is None:
+                wait = stack.enter_context(welcome.interruptible())
+            if not still and stage.cell_size() and playtime.play(wait, demo=True):
+                return True
+            stack.callback(print, "\033[0m\033[?25h", end="", flush=True)
+            print("\033[?25l", end="")
+            previous = []
+            width = min(80, columns - 1)
+            height = min(16, lines - 2)
+            label = ui.fit(" · ".join(caption), columns - 1)
+            for kind in scenes:
+                count = 1 if still else 50
+                for i in range(count):
+                    if shutil.get_terminal_size() != (columns, lines):
+                        return True
+                    t = 0.5 if still else i / (count - 1)
+                    art = duo.render(theme, kind, t, width, height, short=True)
+                    if not previous:
+                        print("\n".join(art) + "\n" + label, flush=True)
+                    else:
+                        output = duo.repaint(art, previous)
+                        if output:
+                            print(output, end="", flush=True)
+                    previous = art
+                    if still or wait(0.04):
+                        return True
+            return True
         sequence = list(frames(scene))
         if not sequence:
             return False

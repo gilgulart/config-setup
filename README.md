@@ -1,10 +1,12 @@
 # Tothless
 
-CLI em Python 3.12+ para reproduzir o ambiente de desenvolvimento em Ubuntu 24.04, Windows 11 e Ubuntu 24.04 no WSL2, em x86-64. A versão 0.4.0 cobre as ferramentas de desenvolvimento e as preferências descritas no [inventário](docs/inventory.md).
+[Manual de marca 0.5.0 em PDF](docs/marca.pdf) · [Versão editável](docs/marca.md)
+
+CLI em Python 3.12+ para reproduzir o ambiente de desenvolvimento em Ubuntu 24.04, Windows 11 e Ubuntu 24.04 no WSL2, em x86-64. A versão 0.5.0 cobre as ferramentas de desenvolvimento e as preferências descritas no [inventário](docs/inventory.md).
 
 O comando principal é `tothless` nos três ambientes. Os instaladores também oferecem `tl` quando disponível. Se houver conflito, use o nome completo. Para verificar a resolução sem executar o atalho, use `Get-Command tl -All` no PowerShell ou `type -a tl` no Bash. Aliases definidos na sessão interativa podem ter precedência sobre o arquivo instalado.
 
-Veja o [mascote animado](docs/terminal.md) com `tothless mascot` ou `tl mascot`. A demonstração não aplica alterações. Os caminhos internos de backup e o módulo Python config_setup foram mantidos para preservar a compatibilidade.
+No painel, Tothless e Snow ficam imóveis durante a navegação. As reações aparecem ao final de operações. Veja [Tothless e Snow em movimento](docs/tothless-0.5-mascotes.gif) ou [experimente no terminal](docs/terminal.md) com `tothless mascot` ou `tl mascot`. A demonstração não aplica alterações. Os caminhos internos de backup e o módulo Python config_setup foram mantidos para preservar a compatibilidade.
 
 ## Instalação
 
@@ -36,7 +38,9 @@ O destino WSL usa o CLI em `~/.local/bin/tothless` dentro da distribuição. Pas
 
 ## Painel e projetos
 
-Abra `tl` em um terminal interativo. Use **N** para cadastrar uma pasta, **P** ou **/** para buscar, **F** para alternar favorito e **Enter** para abrir no Neovim. **E** abre a configuração, **D** faz o diagnóstico local, **T** abre a aparência e **Q** sai. Os favoritos aparecem primeiro no painel. O cadastro local fica em `~/.config-setup/projects.json`. Remover o cadastro preserva a pasta.
+Abra `tl` em um terminal interativo. As teclas **1** a **5** abrem Início, Aparência, Ambiente, Terminal e Atualização. **Esc** volta um nível e **Q** sai na raiz. Em Aparência, use ↑↓ para escolher o campo, ←→ para ajustar e Enter para revisar. Em Ambiente, use Espaço para marcar módulos. Sem marcações, Enter revisa o módulo sob o cursor.
+
+Na aba Início, use **N** para cadastrar uma pasta, **P** ou **/** para buscar, **F** para alternar favorito e **Enter** para abrir no Neovim. **E** abre a configuração, **D** faz o diagnóstico local, **T** abre a aparência e **Q** sai. Os favoritos aparecem primeiro no painel. O cadastro local fica em `~/.config-setup/projects.json`. Remover o cadastro preserva a pasta.
 
 ```bash
 tl projects add . meu-projeto
@@ -54,6 +58,7 @@ Atualizar o pacote mantém os perfis como estão. Ative as integrações separad
 tl startup demo
 tl startup animated --preview
 tl startup animated
+tl startup compact
 tl startup static
 tl startup off
 tl prompt on --preview
@@ -61,9 +66,7 @@ tl prompt on
 tl prompt restore
 ```
 
-Escolha um modo de abertura. O modo animado sorteia uma das três brincadeiras de Tothless e Snow, o angorá branco de olhos azuis. A dupla atravessa a largura da janela em cerca de dois segundos. Digitar interrompe a cena. O resumo inclui até três projetos recentes. Use `tl startup demo` para assistir às três cenas sem modificar o perfil. A animação usa a tela alternativa do terminal e requer pelo menos 40 colunas e 15 linhas.
-
-![Corrida, cambalhota e passeio de Tothless e Snow](docs/tothless-dupla.gif)
+O modo animado sorteia uma das quatro ações de dois segundos em pixel art 32-bit. Veja como [usar Sixel ou Unicode](docs/terminal.md). Digitar interrompe o movimento. O modo compacto exibe três linhas com o ambiente, o aviso de atualização em cache quando disponível e até três projetos recentes. Use `tl startup demo` para ver as oito cenas sem modificar o perfil. A animação requer pelo menos 40 colunas e 15 linhas.
 
 O estático evita movimento. O desligado remove o bloco da saudação. Abra uma nova aba após confirmar. Para evitar sessões duplicadas, o shell exporta `TOTHLESS_STARTED`. A integração ignora entrada ou saída redirecionada e CI. No Windows a política local precisa permitir carregar o perfil do PowerShell.
 

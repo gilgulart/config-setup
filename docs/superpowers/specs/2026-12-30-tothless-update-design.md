@@ -24,3 +24,7 @@ Usar um processo auxiliar fora dos arquivos substituídos, liberar o executável
 ## Aceitação
 
 Testar origem local, remota simulada, indisponibilidade de rede, pacote corrompido, mesma versão, cancelamento, múltiplas distribuições, falha parcial, rollback e preservação de dados em instalações temporárias. Verificar a transição inicial e documentar limitações dos testes nativos. Sem publicação ou alteração dos ambientes reais nesta etapa.
+
+## Evolução visual em 0.5.0
+
+O protocolo transacional, a validação de manifesto/SHA-256 e a restrição de dependências inalteradas (`Requires-Dist`) permanecem idênticos. A apresentação por etapas, o seletor unificado de destinos, a aba *Atualização* no painel e a animação da dupla em quadrantes `2×2` seguem [Tothless 0.5.0 — Design System, painel unificado e mascotes](2026-12-30-tothless-0.5-design.md).

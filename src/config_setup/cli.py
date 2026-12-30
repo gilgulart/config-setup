@@ -21,7 +21,7 @@ except ModuleNotFoundError:
     questionary = typer = None
 
 PROGRAM = "tothless"
-VERSION = "0.4.0"
+VERSION = "0.6.0"
 OPERATIONS = ("detect", "scan", "doctor", "plan", "install", "restore", "mascot")
 
 
@@ -34,10 +34,10 @@ class Cancelled(ValueError):
 
 
 def animate(opts, scene):
-    if opts is None or opts.operation not in (None, "install", "restore"):
+    if ui.panel.get() or opts is None or opts.operation not in (None, "install", "restore"):
         return
     if not opts.yes and not opts.no_color and interactive():
-        player.play(scene, caption=("TOTHLESS", *ui.CAPTIONS[scene]))
+        player.play(scene, pair=True, caption=("TOTHLESS", *ui.CAPTIONS[scene]))
 
 
 def demo(opts):
@@ -46,7 +46,7 @@ def demo(opts):
     if opts.yes or not interactive() or not ui.colors_enabled(opts.no_color):
         print("Tothless - demonstração do mascote")
         return 0
-    if player.play("demo", caption=("TOTHLESS", *ui.CAPTIONS["demo"])) is False:
+    if player.play("demo", pair=True, caption=("TOTHLESS", *ui.CAPTIONS["demo"])) is False:
         print("Tothless - use um terminal com cores RGB, Unicode e pelo menos 33 × 13.")
     return 0
 
@@ -114,6 +114,10 @@ def prompt_style(screen):
 
 
 def confirm(message, screen):
+    if ui.panel.get() or sys.stdin.isatty():
+        if not ui.confirm(message):
+            raise Cancelled("Operação cancelada.")
+        return
     if not ask().confirm(message, default=False, **prompt_style(screen)).ask():
         raise Cancelled("Operação cancelada.")
 
@@ -172,7 +176,7 @@ def execute(opts, show):
 def execute_local(opts, show, target):
     op = opts.operation
     if op and op not in OPERATIONS:
-        raise ValueError("Comandos disponíveis: " + ", ".join(OPERATIONS))
+        raise ValueError("Comandos disponíveis: " + ", ".join(OPERATIONS) + ui.suggest(op, ui.COMMANDS))
     if (op == "restore") != bool(opts.backup):
         raise ValueError(f"Uso: {PROGRAM} restore BACKUP_ID")
     if not op and opts.yes:
@@ -263,7 +267,7 @@ def execute_local(opts, show, target):
             selected = load_profile(target.scenario, opts.profile, opts.local, remaining)
             if "herdr" in selected:
                 raise ValueError(reason + " Outro módulo depende do Herdr.")
-            show.field("Herdr", reason, code="1;33")
+            show.field("Herdr", reason, code="1;38;2;"+ui.rgb(show.colors["warning"]))
             confirm("Continuar sem instalar ou configurar o Herdr?", show)
         show.field("Módulos" if show.styled else "Módulos e dependências", ", ".join(selected))
         actions = plan(target, selected, available)
@@ -289,7 +293,7 @@ def execute_local(opts, show, target):
                         seen.add(tuple(cmd))
             except ValueError as error:
                 blocked = True
-                show.field(f"Bloqueado ({action.module})", str(error), code="1;33")
+                show.field(f"Bloqueado ({action.module})", str(error), code="1;38;2;"+ui.rgb(show.colors["warning"]))
         if opts.abnt2:
             pending.append(modules.check_abnt2(home))
             show("Compilar biblioteca ABNT2 para Herdr.")
@@ -304,7 +308,7 @@ def execute_local(opts, show, target):
             if change.conflict:
                 conflicts.append(change.path)
                 verb += " (conflito)"
-            show.field(verb, change.path, code="1;33" if change.conflict else show.accent)
+            show.field(verb, change.path, code="1;38;2;"+ui.rgb(show.colors["warning"]) if change.conflict else show.accent)
     if blocked:
         raise ValueError("Revise a seleção de módulos antes de instalar.")
     has_changes = bool(actions or names or opts.abnt2 or any(change.changed for change in pending))
@@ -312,7 +316,7 @@ def execute_local(opts, show, target):
         show.note("Nenhuma alteração prevista.")
     if op == "plan":
         return 0
-    if conflicts and not interactive():
+    if conflicts and (opts.yes or not interactive()):
         raise ValueError("Conflitos exigem autorização individual em terminal interativo.")
     if not opts.yes:
         if not interactive():
@@ -350,6 +354,10 @@ def run(args, *, panel=False):
         return 0
     opts = None
     direct = [arg for arg in args if arg != "--no-color"]
+    if any(flag in args for flag in ("--help", "-h")) and direct:
+        name = "theme" if direct[0] == "appearance" else direct[0]
+        ui.Screen(ui.colors_enabled("--no-color" in args)).help(VERSION, name)
+        return 0
     if direct[:1] in (["update"], ["changelog"]):
         from . import updates
         try:
@@ -361,9 +369,6 @@ def run(args, *, panel=False):
             return 130
     if direct[:1] == ["appearance"]:
         direct[0] = "theme"
-    if ("--help" in args or "-h" in args) and direct[:1] != ["theme"]:
-        ui.Screen(ui.colors_enabled("--no-color" in args)).help(VERSION)
-        return 0
     try:
         if (not direct and interactive()) or (direct and direct[0] in {"theme", "projects", "open", "startup", "prompt"}):
             from . import appearance, dashboard, projects
@@ -372,9 +377,9 @@ def run(args, *, panel=False):
             target = detect()
             if not direct:
                 def dispatch(command):
-                    if command == ["doctor"] and target.scenario == "windows":
+                    if command[0] in ("doctor", "install", "plan") and target.scenario == "windows":
                         command += ["--target", "windows"]
-                    return run(command + (["--no-color"] if disabled else []), panel=True)
+                    return run(command + (["--no-color"] if disabled or panel or ui.panel.get() else []), panel=True)
                 return dashboard.run(screen, dispatch)
             with local_path(target):
                 if direct[0] == "theme":
@@ -400,7 +405,7 @@ def run(args, *, panel=False):
         label = "Erro"
         if opts and not opts.yes and sys.stderr.isatty() and ui.colors_enabled(opts.no_color):
             label = "Cancelado" if isinstance(error, Cancelled) else "Erro"
-            label = f"  \033[1;33m{label}\033[0m"
+            label = ui.Screen(True).ink(label, "error")
         print(f"{label}:", error, *getattr(error, "__notes__", []), file=sys.stderr)
         return 1
     except (EOFError, KeyboardInterrupt):

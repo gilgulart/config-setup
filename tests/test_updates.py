@@ -73,7 +73,7 @@ class UpdateTests(unittest.TestCase):
         self.enterContext(patch.object(u.sys.stdin, "isatty", return_value=True))
         self.enterContext(patch.object(u.sys.stdout, "isatty", return_value=True))
         self.enterContext(patch.object(u, "select", return_value=[None]))
-        self.enterContext(patch("builtins.input", return_value="n"))
+        self.enterContext(patch("config_setup.ui.confirm", return_value=False))
         apply = self.enterContext(patch.object(u, "apply"))
         for version in ["1.0.0", "1.0.1"]:
             with patch.object(u, "discover", return_value=(u.Release(version, "a"*64), "")):

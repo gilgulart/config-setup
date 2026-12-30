@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from . import files
+from . import files, ui
 
 USAGE = (
     "tl projects [search TEXTO | add PASTA [NOME] | favorite NOME | remove NOME]"
@@ -75,7 +75,7 @@ def _find(items, name):
     for item in items:
         if item.name.casefold() == name.casefold():
             return item
-    raise ValueError("Projeto desconhecido. Consulte tl projects.")
+    raise ValueError("Projeto desconhecido. Consulte tl projects." + ui.suggest(name, [p.name for p in items]))
 
 
 def _open(item):
@@ -133,11 +133,11 @@ def run(args: list[str], screen) -> int:
                 items.remove(item)
                 message = "Cadastro removido"
             case _:
-                screen.note(USAGE)
+                screen.error(USAGE, usage=True)
                 return 2
         _save(items)
         screen.field(message, item.name)
         return 0
     except (OSError, ValueError, RuntimeError) as exc:
-        screen.note(str(exc))
+        screen.error(str(exc))
         return 1

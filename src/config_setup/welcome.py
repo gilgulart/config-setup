@@ -1,11 +1,12 @@
 """Saudação local sem inventário, rede ou execução de programas dos projetos."""
+
 import os
-import platform
+import shutil
 import sys
 import time
 from contextlib import contextmanager
 
-from . import player, playtime, projects, ui
+from . import cat_art, playtime, projects, ui
 
 
 @contextmanager
@@ -19,7 +20,7 @@ def interruptible():
             while time.monotonic() < end:
                 if msvcrt.kbhit():
                     return True
-                time.sleep(.01)
+                time.sleep(0.01)
             return False
 
         yield wait
@@ -37,21 +38,64 @@ def interruptible():
 
 
 def show(mode, *, color=True):
-    if (not sys.stdin.isatty() or not sys.stdout.isatty() or os.getenv("CI")
-            or mode not in ("animated", "static", "demo")):
+    if (
+        not sys.stdin.isatty()
+        or not sys.stdout.isatty()
+        or os.getenv("CI")
+        or mode not in ("animated", "compact", "static", "demo")
+    ):
         return
-    system = "Ubuntu · WSL2" if os.getenv("WSL_DISTRO_NAME") else platform.system()
+    from .cli import VERSION
+    from .updates import notice
+
     names = [p.name[:25] for p in projects.load()[:3]]
-    title = "Tothless e Snow" if mode == "demo" else "TOTHLESS"
-    caption = (title, system, "  ·  ".join(names) or "tl   Abrir painel")
-    if color and ui.colors_enabled():
+    cols, rows = shutil.get_terminal_size()
+    styled = bool(color and ui.colors_enabled())
+    screen = ui.Screen(styled, width=cols)
+    if styled and mode != "compact":
         with interruptible() as wait:
-            if mode != "static" and playtime.play(wait, demo=mode == "demo"):
-                print("  ".join(caption))
-                return
-            if player.play("welcome", caption=caption, static=True):
-                return
-    print("  ".join(caption))
+            if (
+                cols >= 40
+                and rows >= 15
+                and (mode == "static" or not playtime.play(wait, demo=mode == "demo"))
+            ):
+                portrait = cat_art.render_portrait(screen.theme, compact=True, bg=None)
+                print()
+                print("\n".join("  " + row for row in portrait))
+
+    update_msg = notice(VERSION)
+    env = ui.environment()
+    if styled:
+        sep = screen.ink("  ·  ", "border")
+        line1 = (
+            "  "
+            + screen.ink("◆ ", "accent", bold=True)
+            + screen.ink("Tothless", "text", bold=True)
+            + sep
+            + screen.ink(env, "muted")
+        )
+        if update_msg:
+            line2 = "  " + screen.ink("● ", "warning", bold=True) + screen.ink(update_msg, "text")
+        else:
+            line2 = (
+                "  "
+                + screen.ink("tl", "accent", bold=True)
+                + "  "
+                + screen.ink("Abrir painel", "muted")
+            )
+        if names:
+            line3 = "  " + sep.join(screen.ink(name, "text") for name in names)
+        else:
+            line3 = "  " + screen.ink("tl projects add PASTA", "muted")
+        for line in (line1, line2, line3):
+            print(ui.fit(line, cols - 1).rstrip())
+    else:
+        for label in (
+            "Tothless   " + env,
+            update_msg or "tl   Abrir painel",
+            "  ·  ".join(names) or "tl projects add PASTA",
+        ):
+            print(ui.fit(label, cols - 1).rstrip())
 
 
 if __name__ == "__main__":

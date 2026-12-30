@@ -21,3 +21,7 @@ Após ativação explícita com `tl startup`, cada nova aba interativa de Bash o
 3. Integrar o prompt e testar os cinco temas. Conferir instalação repetida, conflitos e restauração em perfis temporários de Bash e PowerShell.
 
 Ativar cada integração separadamente por ambiente, com prévia, confirmação e backup. Atualizar o pacote preserva os perfis existentes. Nenhuma instalação implícita de fontes ou Starship.
+
+## Evolução em 0.5.0
+
+O isolamento de perfis e a ativação explícita de `tl startup` e `tl prompt` continuam vigentes. O layout de cartões e abas unificadas do painel, o modo compacto de abertura, os tokens semânticos e a nova direção de arte de Tothless (filhote de 3 meses) e Snow (adulto de 3 anos) em quadrantes `2×2` com camadas escura e clara estão especificados em [Tothless 0.5.0 — Design System, painel unificado e mascotes](2026-12-30-tothless-0.5-design.md).

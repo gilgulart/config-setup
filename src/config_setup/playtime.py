@@ -1,4 +1,5 @@
-"""Tothless e Snow em pixel art. Coordenadas em meios de célula na vertical."""
+"""Animações horizontais de Tothless e Snow percorrendo toda a largura do terminal."""
+
 import math
 import os
 import random
@@ -7,131 +8,233 @@ import sys
 import time
 from contextlib import ExitStack
 
-from . import player
+from . import cat_art, player, ui
 
-SCENES = ("chase", "roll", "carry")
-FACE = (
-    ".SS.......SS.",
-    ".SKS.....SKS.",
-    ".SDKSSSSSKDS.",
-    ".SDKKKKKKKDS.",
-    ".SKKKKKKKKKS.",
-    "SKKGGKKKKGGKS",
-    "SKGKWGKKGKWGS",
-    "SKGKKGKKGKKGS",
-    ".SKLLKKKKLLS.",
-    "SSKKKKKPKKKSS",
-    "..SSKKKKKSS..",
-    "....SSSSS....",
-)
-WHITE = str.maketrans("KSDGL", "WAPBC")
-KITTEN = (
-    "S.......S", "SKSSSSSKS", "SKKKKKKKS", "SGWKKKGWS", "SGKKKKGKS",
-    ".SLKPKLS.", "..SKKKS..", ".SKKDKKS.", ".SSSKSSS.", "...SSS...",
-)
+HEIGHT = 26
+GROUND = 24
+SCENES = ("chase", "leapfrog", "spark", "stroll", "zoomies", "carry")
+TITLES = {
+    "chase": "Caça à cauda",
+    "leapfrog": "Salto acrobático",
+    "spark": "Caça à fagulha",
+    "stroll": "Passeio em dupla",
+    "zoomies": "Disparada espoleta",
+    "carry": "Carona tranquila",
+}
 
 
-def _cat(white, tick, carry=False, curl=False):
-    pixels = {}
-    fur, edge, shade = ("W", "A", "C") if white else ("K", "S", "D")
-
-    def oval(cx, cy, rx, ry, color):
-        for y in range(-ry, ry + 1):
-            r = round(rx * math.sqrt(1 - (y / ry) ** 2))
-            for x in range(-r, r + 1):
-                pixels[cx + x, cy + y] = color
-
-    def stamp(x, y, rows):
-        for j, row in enumerate(rows):
-            for i, color in enumerate(row):
-                if color != ".":
-                    pixels[x + i, y + j] = color
-
-    phase = tick * math.pi / 5
-    if curl:
-        oval(0, 0, 8, 8, edge)
-        oval(0, 0, 7, 7, fur)
-        stamp(-5, -8, FACE)
-        for i in range(10):
-            oval(-5 + i, 4 + round(math.sin(i / 3)), 1, 1, shade)
-        return pixels
-
-    # A cauda do angorá tem uma silhueta mais volumosa.
-    for i in range(12):
-        x = -6 - i
-        y = -5 - round(3 * math.sin(i / 4 + phase / 3) + i / 3)
-        oval(x, y, 2 if white else 1, 2 if white else 1, edge)
-        oval(x, y, 1, 1, fur)
-    for side in (-1, 1):
-        for pair in (-1, 1):
-            angle = phase + (pair + 1) * 1.3 + side * .5
-            dx = round(4 * math.cos(angle)) * side
-            dy = round(2 * max(0, math.sin(angle)))
-            for i in range(5):
-                oval(side * 5 + round(dx * i / 4), -5 + i - round(dy * i / 4),
-                     1, 1, shade if pair == -1 else fur)
-    oval(0, -7, 9, 5, edge)
-    oval(0, -7, 8, 4, fur)
-    if white:
-        for i in range(4):
-            oval(3 + i, -5 + i % 2, 2, 2, fur)
-    head = [row.translate(WHITE) for row in FACE] if white else FACE
-    if white:
-        head[6] = "AWBKWBWWBKWBA"
-        head[7] = "AWBKKBWWBKKBA"
-    stamp(2, -16 if carry else -14, head)
-    if carry:
-        stamp(7 + round(math.sin(phase)), -5, KITTEN)
-    return pixels
+def _dust(canvas: list[list[str]], x: int, y: int) -> None:
+    for dx, dy in ((0, 0), (-2, -1), (1, -1)):
+        px, py = x + dx, y + dy
+        if 0 <= px < len(canvas[0]) and 0 <= py < len(canvas):
+            canvas[py][px] = "z"
 
 
-def frame(scene, index, count, width):
-    grid = [["."] * width for _ in range(26)]
-    t = index / (count - 1)
-    carry = scene == "carry"
-    center = round(-13 + (width + (31 if carry else 65)) * t)
-    for white in ([True] if carry else [False, True]):
-        tick = index + (4 if white else 0)
-        roll = scene == "roll" and not white and .24 <= t <= .72
-        x = center - (35 if white and not carry else 0)
-        lift = round(2 * max(0, math.sin(tick * math.pi / 5)))
-        if white and scene == "chase":
-            lift += round(6 * max(0, 1 - ((t - .6) / .17) ** 2))
-        y = (18 if carry else 24) - lift
-        pixels = _cat(white, tick, carry, roll)
-        if roll:
-            angle = (t - .24) / .48 * math.tau
-            c, s = math.cos(angle), math.sin(angle)
-            pixels = {(u, v): pixels.get((round(c*u+s*v), round(c*v-s*u)), ".")
-                      for u in range(-10, 11) for v in range(-10, 11)}
-            y = 16 - round(3 * math.sin(angle / 2))
-        for (u, v), color in pixels.items():
-            col, row = x + u, y + v
-            if scene == "roll":
-                col = width - 1 - col
-            if 0 <= col < width and 0 <= row < 26 and color != ".":
-                grid[row][col] = color
-    return tuple("".join(row) for row in grid)
+def _spark(canvas: list[list[str]], x: int, y: int, tick: int) -> None:
+    h, w = len(canvas), len(canvas[0])
+    # Brilho central + rastro suave na cor de destaque do tema.
+    trail = ((-3, 1, "z"), (-2, 0, "x"), (-1, 0, "x"), (0, 0, "y"))
+    if tick % 2 == 0:
+        trail += ((0, -1, "x"), (0, 1, "x"), (1, 0, "x"))
+    for dx, dy, ch in trail:
+        px, py = x + dx, y + dy
+        if 0 <= px < w and 0 <= py < h:
+            canvas[py][px] = ch
 
 
-def play(wait, *, demo=False):
+def frame(scene: str, index: int, count: int, width: int) -> tuple[str, ...]:
+    """Compõe um quadro (HEIGHT × width) de travessia horizontal completa."""
+    canvas = [["."] * width for _ in range(HEIGHT)]
+    t = index / max(1, count - 1)
+    gait_snow = (index // 2) % 4
+    gait_toth = index % 4
+
+    if scene == "chase":
+        snow_x = round(-27 + (width + 54) * t)
+        snow_bob = 1 if gait_snow in (1, 3) else 0
+        cat_art.stamp(canvas, snow_x, GROUND - 16 - snow_bob, cat_art.SNOW_WALK[gait_snow])
+
+        pounce_phase = (t * 2.6) % 1.0
+        leaping = 0.45 <= pounce_phase <= 0.78
+        leap_u = (pounce_phase - 0.45) / 0.33 if leaping else 0.0
+        lift = round(4 * math.sin(leap_u * math.pi)) if leaping else (gait_toth in (0, 3))
+        toth_x = snow_x - 20 + round(3 * math.sin(t * math.tau * 2))
+        sprite = cat_art.TOTH_POUNCE[index % 2] if leaping else cat_art.TOTH_RUN[gait_toth]
+        cat_art.stamp(canvas, toth_x, GROUND - 10 - lift, sprite)
+        if leaping and leap_u < 0.25:
+            _dust(canvas, toth_x + 2, GROUND - 1)
+
+    elif scene == "leapfrog":
+        snow_x = round(-27 + (width + 32) * t)
+        snow_bob = 1 if gait_snow in (1, 3) else 0
+        vault_start, vault_end = 0.28, 0.68
+        vaulting = vault_start <= t <= vault_end
+        snow_bank = cat_art.SNOW_LOOKUP if vaulting else cat_art.SNOW_WALK
+        cat_art.stamp(canvas, snow_x, GROUND - 16 - snow_bob, snow_bank[gait_snow])
+
+        # Tothless vem atrás, acelera, salta em arco por cima do Snow e dispara à frente.
+        if t < vault_start:
+            u = t / vault_start
+            toth_x = round(snow_x - 24 + 14 * u)
+            lift = 1 if gait_toth in (0, 3) else 0
+            sprite = cat_art.TOTH_RUN[gait_toth]
+        elif vaulting:
+            u = (t - vault_start) / (vault_end - vault_start)
+            toth_x = round(snow_x - 10 + 36 * u)
+            lift = round(14 * math.sin(u * math.pi))
+            stage = min(3, int(u * 4))
+            sprite = cat_art.TOTH_VAULT[stage]
+            if u < 0.15:
+                _dust(canvas, snow_x - 6, GROUND - 1)
+        else:
+            u = (t - vault_end) / (1.0 - vault_end)
+            toth_x = round(snow_x + 26 + 22 * u)
+            lift = 1 if gait_toth in (0, 3) else 0
+            sprite = cat_art.TOTH_RUN[gait_toth]
+            if u < 0.15:
+                _dust(canvas, toth_x + 2, GROUND - 1)
+        cat_art.stamp(canvas, toth_x, GROUND - 10 - lift, sprite)
+
+    elif scene == "spark":
+        spark_x = round(-4 + (width + 58) * t)
+        spark_y = round(14 - 4 * math.sin(t * math.tau * 2.2))
+        _spark(canvas, spark_x, spark_y, index)
+
+        toth_x = spark_x - 19 + round(2 * math.sin(t * math.tau * 3))
+        high = spark_y <= 12
+        low = spark_y >= 16
+        if high:
+            sprite = cat_art.TOTH_POUNCE[index % 2]
+            toth_y = GROUND - 12 - (index % 2)
+        elif low:
+            sprite = cat_art.TOTH_STALK[(index // 2) % 2]
+            toth_y = GROUND - 8
+        else:
+            sprite = cat_art.TOTH_RUN[gait_toth]
+            toth_y = GROUND - 10 - (1 if gait_toth in (0, 3) else 0)
+        cat_art.stamp(canvas, toth_x, toth_y, sprite)
+
+        snow_x = toth_x - 32
+        snow_bob = 1 if gait_snow in (1, 3) else 0
+        cat_art.stamp(canvas, snow_x, GROUND - 16 - snow_bob, cat_art.SNOW_WALK[gait_snow])
+
+    elif scene == "stroll":
+        # Travessia direita → esquerda, variando a direção na tela.
+        snow_x = round(width + 4 - (width + 52) * t)
+        snow_bob = 1 if gait_snow in (1, 3) else 0
+        cat_art.stamp(
+            canvas, snow_x, GROUND - 16 - snow_bob, cat_art.SNOW_WALK[gait_snow], flip_x=True
+        )
+
+        hop_wave = max(0.0, math.sin(t * math.tau * 2.5))
+        lift = round(3 * (hop_wave**2))
+        toth_x = snow_x - 20 + round(2 * math.cos(t * math.tau * 2))
+        sprite = cat_art.TOTH_POUNCE[0] if lift >= 2 else cat_art.TOTH_RUN[gait_toth]
+        cat_art.stamp(canvas, toth_x, GROUND - 10 - lift, sprite, flip_x=True)
+
+    elif scene == "zoomies":
+        # Encontro cruzado: Snow caminha tranquilo → enquanto Tothless dispara ← saltando sobre ele!
+        snow_x = round(-27 + (width + 30) * t)
+        snow_bob = 1 if gait_snow in (1, 3) else 0
+        cat_art.stamp(canvas, snow_x, GROUND - 16 - snow_bob, cat_art.SNOW_WALK[gait_snow])
+
+        toth_x = round(width + 6 - (width + 24) * t)
+        # Eleva em arco suave quando passa acima do Snow no centro
+        dist = abs((toth_x + 8) - (snow_x + 13))
+        if dist < 20:
+            lift = round(13 * math.cos((dist / 20) * (math.pi / 2)))
+            sprite = cat_art.TOTH_VAULT[1 if dist < 8 else 0]
+            y_off = GROUND - 10 - lift
+        else:
+            lift = 1 if index % 2 == 0 else 0
+            sprite = cat_art.TOTH_ZOOM[index % 2]
+            y_off = GROUND - 9 - lift
+            if index % 2 == 0:
+                _dust(canvas, toth_x + 16, GROUND - 1)
+        cat_art.stamp(canvas, toth_x, y_off, sprite, flip_x=True)
+
+    elif scene == "carry":
+        snow_x = round(-30 + (width + 34) * t)
+        snow_bob = 1 if gait_snow in (1, 3) else 0
+        sprite = cat_art.SNOW_CARRY[gait_snow]
+        # Piscada suave do filhote no meio da travessia.
+        if 0.44 <= t <= 0.52:
+            sprite = tuple(row.replace("Gk", "kk") for row in sprite)
+        cat_art.stamp(canvas, snow_x, GROUND - 17 - snow_bob, sprite)
+
+    else:
+        raise ValueError(f"Cena horizontal desconhecida: {scene}")
+
+    return tuple("".join(row) for row in canvas)
+
+
+def _repaint_rows(lines: list[str], previous: list[str], top: int) -> str:
+    changes = []
+    for i, line in enumerate(lines):
+        if previous and line == previous[i]:
+            continue
+        changes.append(f"\033[{top + i};1H{line}\033[K")
+    return "".join(changes)
+
+
+def play(wait, *, demo: bool = False, scene: str | None = None) -> bool:
+    """Reproduz a animação horizontal de abertura na tela alternativa."""
     size = shutil.get_terminal_size()
-    if (size.columns < 40 or size.lines < 15 or os.getenv("TOTHLESS_MOTION") == "off"
-            or not sys.stdout.isatty() or "NO_COLOR" in os.environ):
+    if (
+        size.columns < 40
+        or size.lines < 15
+        or os.getenv("TOTHLESS_MOTION") == "off"
+        or not sys.stdout.isatty()
+        or "NO_COLOR" in os.environ
+    ):
         return False
-    width = size.columns - 1
+
+    width = max(40, size.columns - 1)
+    art_rows = HEIGHT // 2  # 13 linhas no terminal
+    top = max(1, (size.lines - art_rows) // 2 + 1)
+
     with ExitStack() as stack:
         if not player._enable_vt(stack):
             return False
-        print("\033[?1049h\033[?25l", end="")
         stack.callback(print, "\033[0m\033[?25h\033[?1049l", end="", flush=True)
-        for scene in SCENES if demo else (random.choice(SCENES),):
+        print("\033[?1049h\033[?25l\033[2J", end="", flush=True)
+
+        screen = ui.Screen(True)
+        colors = cat_art.palette(screen.theme)
+        sequence = (
+            SCENES
+            if demo
+            else ((scene,) if scene in SCENES else (random.choice(SCENES),))
+        )
+        steps = 60
+        interval = 0.038
+
+        for idx, name in enumerate(sequence, 1):
+            previous: list[str] = []
+            if demo:
+                caption = (
+                    screen.ink(f"{idx}/{len(sequence)}", "accent", bold=True)
+                    + screen.ink("  ·  ", "border")
+                    + screen.ink(TITLES[name], "text")
+                    + screen.ink("   ·   Qualquer tecla para sair", "muted")
+                )
+                pad = max(0, (width - ui.width(caption)) // 2)
+                cap_row = min(size.lines, top + art_rows + 1)
+                print(f"\033[{cap_row};1H{' ' * pad}{caption}\033[K", end="", flush=True)
+
             start = time.monotonic()
-            for i in range(50):
+            for i in range(steps):
                 if shutil.get_terminal_size() != size:
                     return True
-                art = player._render(frame(scene, i, 50, width)).rstrip("\n")
-                print(f"\033[{(size.lines-13)//2+1};1H{art}", end="", flush=True)
-                if wait(max(0, start + (i + 1) * .04 - time.monotonic())):
+                grid = frame(name, i, steps, width)
+                lines = cat_art.render_halfblocks(grid, colors, bg=None)
+                output = _repaint_rows(lines, previous, top)
+                if output:
+                    print(output, end="", flush=True)
+                previous = lines
+                if wait(max(0.0, start + (i + 1) * interval - time.monotonic())):
+                    return True
+            if demo and idx < len(sequence):
+                if wait(0.18):
                     return True
     return True

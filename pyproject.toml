@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tothless"
-version = "0.4.0"
+version = "0.6.0"
 description = "Configuração pessoal de ambientes Ubuntu, WSL2 e Windows"
 requires-python = ">=3.12"
 dependencies = [

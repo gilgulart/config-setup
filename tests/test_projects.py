@@ -69,8 +69,8 @@ class ProjectTests(unittest.TestCase):
         self.command("projects", "add", str(self.folder))
         self.command("projects", "add", str(self.home), "Home")
         dispatch = Mock(return_value=0)
-        with patch.object(dashboard, "read_key", side_effect=["/", "enter", "q"]), \
-             patch("builtins.input", return_value="Olá"):
+        with patch.object(dashboard, "read_key", side_effect=["/", *"Olá", "enter", "esc", "q"]), \
+             patch("builtins.input", side_effect=AssertionError):
             self.assertEqual(dashboard.run(self.screen, dispatch), 0)
         dispatch.assert_called_once_with(["open", "Olá mundo"])
         output = self.out.getvalue()
@@ -78,14 +78,12 @@ class ProjectTests(unittest.TestCase):
         self.assertNotIn("\033", output)
 
     def test_dashboard_shortcuts_and_cancel(self):
-        for key, cmd in [("t", "theme"), ("e", "setup"), ("d", "doctor"), ("esc", None)]:
+        for key, title in [("t","Paleta"), ("e","Ambiente"), ("r","Prompt")]:
             dispatch = Mock(return_value=0)
-            with patch.object(dashboard, "read_key", side_effect=[key, "q"]):
+            with patch.object(dashboard, "read_key", side_effect=[key, "esc", "q"]):
                 self.assertEqual(dashboard.run(ui.Screen(True, 95), dispatch), 0)
-            if cmd:
-                dispatch.assert_called_once_with([cmd])
-            else:
-                dispatch.assert_not_called()
+            dispatch.assert_not_called()
+            self.assertIn(title, self.out.getvalue())
 
     def test_dashboard_arrow_navigation(self):
         self.command("projects", "add", str(self.folder))
@@ -98,23 +96,19 @@ class ProjectTests(unittest.TestCase):
     def test_narrow_and_wide(self):
         import re
 
-        with patch("shutil.get_terminal_size", return_value=dashboard.os.terminal_size((96, 24))):
-            for width in (23, 38, 96):
-                with redirect_stdout(io.StringIO()) as output:
-                    dashboard._draw(ui.Screen(True, width), [], 0, "")
-                text = re.sub(r"\033\[[0-9;]*[a-zA-Z]", "", output.getvalue())
-                self.assertLess(max(map(len, text.splitlines())), width)
-                if width == 96:
-                    self.assertIn("Início", text)
-                    self.assertEqual({row.index("│") for row in text.splitlines()}, {35})
-                else:
-                    self.assertNotIn("│", text)
+        for width in (23, 38, 96, 105, 120):
+            with patch("shutil.get_terminal_size", return_value=dashboard.os.terminal_size((width, 24))), \
+                 redirect_stdout(io.StringIO()) as output:
+                dashboard.Panel(ui.Screen(True), Mock()).draw()
+            text = re.sub(r"\033\[[0-9;]*[a-zA-Z]", "", output.getvalue())
+            self.assertLess(max(map(len, text.splitlines())), width)
+            self.assertEqual("Estado" in text, width>=105)
 
     def test_continuous(self):
         def dispatch(args):
             return projects.run(args, self.screen)
-        with patch.object(dashboard, "read_key", side_effect=["n", "f", "q"]), \
-             patch("builtins.input", return_value=str(self.folder)):
+        with patch.object(dashboard, "read_key", side_effect=["n", *str(self.folder), "enter", "f", "q"]), \
+             patch("builtins.input", side_effect=AssertionError):
             dashboard.run(ui.Screen(True), dispatch)
         self.assertTrue(projects.load()[0].favorite)
         self.assertIn("\033[?1049h", self.out.getvalue())
